@@ -10,7 +10,7 @@ set -uo pipefail
 RUNNERS=${RUNNERS:-auto}
 RUNNER_ROOT=${RUNNER_ROOT:-/runners}
 RUNNER_NAME_PREFIX=${RUNNER_NAME_PREFIX:-$(hostname)}
-RUNNER_LABELS=${RUNNER_LABELS:-ci-build}
+RUNNER_LABELS=${RUNNER_LABELS:-ci-build,ci-memory-build}
 RUNNER_GROUP=${RUNNER_GROUP:-}
 PAYLOAD=/opt/actions-runner
 

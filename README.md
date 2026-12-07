@@ -76,11 +76,20 @@ scripts and `docker compose` commands in `mise.toml`.
 Within a minute the runners appear under the repository's Settings › Actions › Runners as
 `<you>-<host>-1`, `-2`, and so on.
 
-To get the job image, choose one:
+x70view jobs run in `localhost:5000/x70view-ci:1`, from each machine's own registry. If it's
+missing, `start.sh` offers to put it there in one of these ways:
 
-- Build it from an x70view checkout: `mise run ci-image -- PATH`. This builds
-  `tools/ci/container/Dockerfile`.
-- Copy a published image: `mise run ci-image -- --from ghcr.io/…/x70view-ci:TAG`.
+- **Build from GitHub.** It fetches `tools/ci/container` from `justjake/x70view` with your `gh`
+  login. You don't need a checkout.
+- **Build from a local checkout,** if `start.sh` finds one.
+- **Use a published image** that you name.
+
+You can do the same yourself:
+
+```sh
+scripts/ci-image.sh --github            # or: scripts/ci-image.sh ~/src/x70view   or: --from IMAGE
+scripts/ci-image.sh --check && echo present
+```
 
 The image has to be in the registry before the first job, and again after it changes.
 
@@ -92,7 +101,7 @@ The image has to be in the registry before the first job, and again after it cha
 | `RUNNERS` | `auto` | Runners on this machine. `auto` is one per `RUNNER_MEM_GB` (5) of memory, per `RUNNER_CPUS` (2) CPUs and per `RUNNER_DISK_GB` (25) of free disk, whichever is fewest, up to `RUNNERS_MAX` (12). Or a number |
 | `CI_MEMORY_LIMIT` / `CI_CPUS` | memory − 2 GB (from `start.sh`) / no cap | Docker limits on the dind service, which every job runs in. Jobs that go over are OOM-killed inside it, so the machine itself stays up without earlyoom |
 | `RUNNER_NAME_PREFIX` | `<user>-<host>` | Runner names are `<prefix>-N` |
-| `RUNNER_LABELS` | `ci-build` | x70view sends heavy jobs to `ci-build` and short control jobs to `ci-control` |
+| `RUNNER_LABELS` | `ci-build,ci-memory-build,<prefix>` | x70view sends heavy jobs to `ci-build` + `ci-memory-build` (its `CI_LINUX_RUNNER` variable) and short control jobs to `ci-control`. The `<prefix>` label makes the machine a donor once a maintainer adds it to `CI_DONOR_LABELS`; a small run then stays on one machine and its cache |
 | `RUNNER_TOKEN` / `GITHUB_PAT` | | Registration: a one-hour token, or a PAT with repo admin so runners can re-register themselves |
 | `CACHE_PATH` | `/srv/x70view-ci-cache` | Where jobs see the shared cache volume |
 | `GATE_*` | 4096 MB, 20 GB, 45 s, 300 s | Soft gate. A job starts when that much memory and disk are free and no other job started in the last 45 s. It waits at most 300 s |

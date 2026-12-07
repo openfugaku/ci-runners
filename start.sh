@@ -139,7 +139,12 @@ case "$n" in auto) ;; *[!0-9]*|'') die "Not a number: $n" ;; esac
 host=$(hostname -s 2>/dev/null || hostname)
 def_prefix=$(printf '%s-%s' "${USER:-me}" "$host" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9-' '-' | sed 's/-*$//')
 cur=$(env_get RUNNER_NAME_PREFIX); ask prefix "Runner name prefix:" "${cur:-$def_prefix}"
-cur=$(env_get RUNNER_LABELS); ask labels "Labels (comma-separated):" "${cur:-ci-build}"
+# x70view's jobs ask for ci-build + ci-memory-build (repo variable CI_LINUX_RUNNER). A label equal to
+# the name prefix makes this machine a "donor" that can keep a whole run on itself (CI_DONOR_LABELS).
+cur=$(env_get RUNNER_LABELS)
+case "$url" in *x70view*) def_labels="ci-build,ci-memory-build,${prefix}" ;; *) def_labels="${prefix}" ;; esac
+ask labels "Labels (comma-separated):" "${cur:-$def_labels}"
+[ -n "$cur" ] && [ "$cur" != "$labels" ] && warn "Runners already registered keep their old labels: change them on GitHub, or run mise run remove-runners and start again."
 
 cur=$(env_get COMPOSE_PROFILES)
 d_ui=n; case ",$cur," in *,ui,*) d_ui=y ;; esac
@@ -207,12 +212,56 @@ for _ in $(seq 1 30); do
   [ "$started" -ge "$n" ] 2>/dev/null && break
   sleep 3
 done
-docker compose logs runners 2>/dev/null | grep -E 'RUNNERS=auto|no registration token|Listening for Jobs|error' | tail -"$((n + 2))" | sed 's/^runners-1  | /  /'
+docker compose logs runners 2>/dev/null | grep -E 'RUNNERS=auto|no runner setup token|Listening for Jobs|error' | tail -"$((n + 2))" | sed 's/^runners-1  | /  /'
+
+# ---------- job image ----------
+image_ok=1
+case "$url" in *x70view*)
+  step "Job image"
+  if scripts/ci-image.sh --check; then
+    ok "localhost:5000/x70view-ci:1 is already in this machine's registry."
+  else
+    image_ok=0
+    say "  x70view jobs run in ${B}localhost:5000/x70view-ci:1${R}, from this machine's own registry."
+    say "  It is built from tools/ci/container in x70view. Ways to get it:"
+    local_co=""
+    for d in "${X70VIEW_DIR:-}" ../x70view "$HOME/x70view" "$HOME/src/x70view" "$HOME/code/x70view" \
+             "$HOME/dev/x70view" "$HOME/Developer/x70view" "$HOME/projects/x70view"; do
+      if [ -n "$d" ] && [ -f "$d/tools/ci/container/Dockerfile" ]; then local_co=$(cd "$d" && pwd); break; fi
+    done
+    gh_ok=0
+    command -v gh >/dev/null && gh api "repos/${repo}/contents/tools/ci/container" >/dev/null 2>&1 && gh_ok=1
+    choices="" def=s
+    if [ "$gh_ok" = 1 ]; then say "    ${B}g${R}  build it from GitHub (${repo} main, with your gh login)"; choices="${choices}g"; fi
+    if [ -n "$local_co" ]; then say "    ${B}l${R}  build it from your checkout at ${local_co}"; choices="${choices}l"; fi
+    say "    ${B}i${R}  use a published image (you give its name)"
+    say "    ${B}s${R}  skip for now ${D}(jobs on this machine fail until it is there)${R}"
+    [ "$gh_ok" = 0 ] && say "  ${D}No gh login that can read ${repo}, so building from GitHub is not offered.${R}"
+    case "$choices" in g*) def=g ;; l*) def=l ;; esac
+    ask how "Which? ($(printf '%s' "${choices}is" | sed 's/./&\//g; s/\/$//'))" "$def"
+    say "  ${D}The first build takes several minutes.${R}"
+    case "$how" in
+      g*) scripts/ci-image.sh --github "$repo" main 2>&1 | sed 's/^/    /' && image_ok=1 ;;
+      l*) scripts/ci-image.sh "$local_co" 2>&1 | sed 's/^/    /' && image_ok=1 ;;
+      i*) ask img "Image name:" "ghcr.io/OWNER/x70view-ci:TAG"
+          scripts/ci-image.sh --from "$img" 2>&1 | sed 's/^/    /' && image_ok=1 ;;
+      *) ;;
+    esac
+    if [ "$image_ok" = 1 ]; then ok "Job image ready."; else warn "No job image yet."; fi
+  fi
+  ;;
+esac
 
 step "Ready"
 say "  Runners: ${url}/settings/actions/runners  ${D}(${prefix}-1 … ${prefix}-${n})${R}"
-say "  Job image: x70view jobs pull localhost:5000/x70view-ci:1 from this machine's registry. Put it there with"
-say "    ${B}scripts/ci-image.sh PATH_TO_X70VIEW${R}  or  ${B}scripts/ci-image.sh --from IMAGE${R}"
+if [ "$image_ok" = 0 ]; then
+  say "  ${Y}Job image missing.${R} Add it any time with ${B}scripts/ci-image.sh --github${R}, ${B}scripts/ci-image.sh PATH_TO_X70VIEW${R}"
+  say "    or ${B}scripts/ci-image.sh --from IMAGE${R}."
+fi
+case "$url" in *x70view*)
+  say "  Donor: ask a maintainer to add ${B}${prefix}${R} to x70view's CI_DONOR_LABELS, so a small run stays on this machine."
+  ;;
+esac
 case "$profiles" in
   ui*) say "  Dashboard: http://localhost:$(env_get DASH_PORT)  ${D}(user $(env_get DASH_USER), password in .env)${R}" ;;
 esac
