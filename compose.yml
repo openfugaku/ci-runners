@@ -1,0 +1,138 @@
+# Self-hosted GitHub Actions runners for x70view (or any repo), on any machine with Docker.
+#
+#   cp .env.example .env    # or: mise run setup
+#   docker compose up -d    # runners only; COMPOSE_PROFILES=ui adds the dashboard, ui,tunnel adds a public URL
+#
+# Jobs never touch this machine's Docker. Every `container:` job runs inside the dind service, which
+# sees the same /runners and cache paths as the runners, and reaches the image registry on its own
+# localhost:5000, exactly like the original runner VM.
+name: ci-runners
+
+services:
+  dind:
+    image: docker:29.10.0-dind
+    privileged: true
+    restart: unless-stopped
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    # Plain TCP on the compose network only; nothing publishes 2375.
+    command: ["--host=tcp://0.0.0.0:2375", "--host=unix:///var/run/docker.sock", "--tls=false"]
+    volumes:
+      - dind-data:/var/lib/docker
+      - runners:/runners
+      - ci-cache:${CACHE_PATH:-/srv/x70view-ci-cache}
+    healthcheck:
+      test: ["CMD", "docker", "info"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  # Jobs pull localhost:5000/x70view-ci:1. Sharing dind's network namespace makes that address work.
+  registry:
+    image: registry:2.8.3
+    network_mode: service:dind
+    restart: unless-stopped
+    environment:
+      REGISTRY_HTTP_ADDR: 127.0.0.1:5000
+    volumes:
+      - registry:/var/lib/registry
+    depends_on:
+      dind:
+        condition: service_healthy
+
+  runners:
+    build: ./runner
+    image: ci-runners/runner:local
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DOCKER_HOST: tcp://dind:2375
+      RUNNER_ROOT: /runners
+      GATE_DIR: /gate
+    volumes:
+      - runners:/runners
+      - gate:/gate
+    stop_grace_period: 60s
+    depends_on:
+      dind:
+        condition: service_healthy
+
+  # --- optional: dashboard (COMPOSE_PROFILES=ui) ---
+
+  dashboard:
+    profiles: [ui]
+    build: ./dashboard
+    image: ci-runners/dashboard:local
+    restart: unless-stopped
+    # See the runners' processes (idle/busy state) without seeing the whole host.
+    pid: service:runners
+    mem_limit: 512m
+    environment:
+      DOCKER_HOST: tcp://dind:2375
+      HOST_HOME: /runners
+      GATE_DIR: /gate
+      SIZES_FILE: /sizes/sizes.json
+      DISK_PATH: /runners
+      DASH_USER: ${DASH_USER:-admin}
+      DASH_PASSWORD: ${DASH_PASSWORD:-}
+      DASH_PUBLIC: ${DASH_PUBLIC:-0}
+      GATE_MIN_FREE_MB: ${GATE_MIN_FREE_MB:-4096}
+    ports:
+      - "${DASH_BIND:-127.0.0.1}:${DASH_PORT:-3000}:3000"
+    volumes:
+      - dash-data:/data
+      - runners:/runners:ro
+      - gate:/gate:ro
+      - sizes:/sizes:ro
+    depends_on: [runners]
+
+  # du of workspaces and the cache, in its own container: du fills the dentry cache and the kernel
+  # charges that to du's cgroup (it once OOM-killed the dashboard).
+  sizes:
+    profiles: [ui]
+    image: ubuntu:24.04
+    restart: unless-stopped
+    mem_limit: 1g
+    command: ["bash", "/sizes.sh"]
+    environment:
+      INTERVAL_S: ${SIZES_INTERVAL_S:-120}
+    volumes:
+      - ./sizes/sizes.sh:/sizes.sh:ro
+      - runners:/runners:ro
+      - ci-cache:/cache:ro
+      - sizes:/out
+
+  # --- optional: public URL for the dashboard ---
+
+  # Quick tunnel (COMPOSE_PROFILES=ui,tunnel): a random https://*.trycloudflare.com URL, no account
+  # needed. It changes when this container is recreated. `mise run url` prints it.
+  tunnel:
+    profiles: [tunnel]
+    image: cloudflare/cloudflared:2026.11.1
+    restart: unless-stopped
+    mem_limit: 128m
+    command: tunnel --no-autoupdate --url http://dashboard:3000
+    depends_on: [dashboard]
+
+  # Named tunnel (COMPOSE_PROFILES=ui,tunnel-named): a fixed hostname from your Cloudflare account.
+  # Point the tunnel's public hostname at http://dashboard:3000 and set TUNNEL_TOKEN in .env.
+  tunnel-named:
+    profiles: [tunnel-named]
+    image: cloudflare/cloudflared:2026.11.1
+    restart: unless-stopped
+    mem_limit: 128m
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on: [dashboard]
+
+volumes:
+  dind-data:
+  registry:
+  runners:
+  ci-cache:
+  gate:
+  sizes:
+  dash-data:

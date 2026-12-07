@@ -1,0 +1,13 @@
+{
+  // Optional: a fixed public front door for the dashboard through Workers VPC, instead of the
+  // tunnel's own hostname. Requests go through a Workers VPC service to a named Cloudflare Tunnel
+  // whose cloudflared runs next to the dashboard (compose profile tunnel-named).
+  // Fill in your account, VPC service and hostname, then `npx wrangler deploy`.
+  "name": "ci-runners-dashboard",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "routes": [{ "pattern": "ci.example.com", "custom_domain": true }],
+  "account_id": "<your-cloudflare-account-id>",
+  "vpc_services": [{ "binding": "DASH", "service_id": "<your-workers-vpc-service-id>" }]
+}

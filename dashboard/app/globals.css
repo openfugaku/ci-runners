@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+/* Geist-style tokens. Dark is the default; light follows the system setting. */
+:root {
+  --bg: #000000;
+  --bg-1: #0a0a0a;
+  --bg-2: #111111;
+  --bg-hover: #1a1a1a;
+  --border: #1f1f1f;
+  --border-strong: #2e2e2e;
+  --fg: #ededed;
+  --fg-2: #a1a1a1;
+  --fg-3: #707070;
+  --grid: #1a1a1a;
+  --blue: #3e8ef7;
+  --blue-soft: rgba(62, 142, 247, 0.16);
+  --green: #3ecf8e;
+  --green-soft: rgba(62, 207, 142, 0.14);
+  --amber: #f5a524;
+  --amber-soft: rgba(245, 165, 36, 0.14);
+  --red: #f0505a;
+  --red-soft: rgba(240, 80, 90, 0.16);
+  --purple: #a07cf7;
+  --idle: #262626;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #fafafa;
+    --bg-1: #ffffff;
+    --bg-2: #f5f5f5;
+    --bg-hover: #f0f0f0;
+    --border: #eaeaea;
+    --border-strong: #d4d4d4;
+    --fg: #171717;
+    --fg-2: #666666;
+    --fg-3: #8f8f8f;
+    --grid: #f0f0f0;
+    --blue: #0070f3;
+    --blue-soft: rgba(0, 112, 243, 0.1);
+    --green: #12a150;
+    --green-soft: rgba(18, 161, 80, 0.1);
+    --amber: #d97706;
+    --amber-soft: rgba(217, 119, 6, 0.1);
+    --red: #e5484d;
+    --red-soft: rgba(229, 72, 77, 0.1);
+    --purple: #7c3aed;
+    --idle: #e5e5e5;
+    color-scheme: light;
+  }
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--bg);
+  --color-bg-1: var(--bg-1);
+  --color-bg-2: var(--bg-2);
+  --color-bg-hover: var(--bg-hover);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-fg-3: var(--fg-3);
+  --color-blue: var(--blue);
+  --color-green: var(--green);
+  --color-amber: var(--amber);
+  --color-red: var(--red);
+}
+
+html, body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+}
+
+.tabular { font-variant-numeric: tabular-nums; }
+
+.recharts-wrapper *:focus { outline: none; }

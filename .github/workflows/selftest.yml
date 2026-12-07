@@ -1,0 +1,41 @@
+# Checks a ci-runners install end to end: a host job (hooks, docker CLI) and a container job that
+# pulls from the runners' registry and writes to the shared cache, the way x70view's jobs do.
+# Start the stack with RUNNER_URL pointing at this repository and RUNNER_LABELS=ci-runners-selftest,
+# put an image in the registry (scripts/ci-image.sh --from ubuntu:24.04), then run this by hand.
+name: Self-test
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: Job container image
+        default: localhost:5000/x70view-ci:1
+      label:
+        description: Runner label to target
+        default: ci-runners-selftest
+
+jobs:
+  host:
+    runs-on: [self-hosted, Linux, "${{ inputs.label }}"]
+    steps:
+      - name: Runner environment
+        run: |
+          echo "runner=$RUNNER_NAME arch=$RUNNER_ARCH"
+          docker version --format 'docker server {{.Server.Version}}'
+          test -z "${GITHUB_PAT:-}${RUNNER_TOKEN:-}${DASH_PASSWORD:-}" && echo "no secrets in the step environment"
+
+  container:
+    needs: host
+    runs-on: [self-hosted, Linux, "${{ inputs.label }}"]
+    container:
+      image: ${{ inputs.image }}
+      volumes:
+        - /srv/x70view-ci-cache:/srv/x70view-ci-cache
+    steps:
+      - uses: actions/checkout@v4
+      - name: Workspace, cache and network
+        run: |
+          test -f compose.yml
+          date -u > /srv/x70view-ci-cache/selftest-last-run
+          cat /srv/x70view-ci-cache/selftest-last-run
+          getent hosts github.com
+          df -h /srv/x70view-ci-cache "$GITHUB_WORKSPACE"

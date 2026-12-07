@@ -1,0 +1,59 @@
+# Toolchain and shortcuts. Only Docker (with Compose v2.24+) is required to run the runners;
+# mise adds the tools below and the `mise run <task>` shortcuts. Install: https://mise.jdx.dev
+[tools]
+gh = "2"         # registration tokens (mise run token) and removing runners
+node = "22"      # dashboard development (mise run dev) only
+jq = "1"
+
+[tasks.setup]
+description = "Create .env for this machine (name, dashboard password, runner count hint)"
+run = "scripts/setup.sh"
+
+[tasks.token]
+description = "Fetch a one-hour runner registration token into .env with your gh login"
+run = "scripts/token.sh"
+
+[tasks.up]
+description = "Build and start everything COMPOSE_PROFILES in .env asks for"
+run = "docker compose up -d --build"
+
+[tasks.ui]
+description = "Start with the dashboard on http://localhost:3000"
+run = "docker compose --profile ui up -d --build"
+
+[tasks.tunnel]
+description = "Start with the dashboard and a public trycloudflare.com URL"
+run = [
+  "test -n \"$(grep '^DASH_PASSWORD=.' .env)\" || { echo 'Set DASH_PASSWORD in .env first (mise run setup)'; exit 1; }",
+  "docker compose --profile ui --profile tunnel up -d --build",
+  "scripts/tunnel-url.sh",
+]
+
+[tasks.url]
+description = "Print the dashboard's trycloudflare.com URL"
+run = "scripts/tunnel-url.sh"
+
+[tasks.ci-image]
+description = "Build or copy the job image into the runners' registry (args: PATH_TO_X70VIEW | --from IMAGE)"
+run = "scripts/ci-image.sh"
+
+[tasks.status]
+description = "Containers and the runners' recent log"
+run = ["docker compose ps", "docker compose logs --tail 20 runners"]
+
+[tasks.logs]
+description = "Follow the runners' log"
+run = "docker compose logs -f runners"
+
+[tasks.down]
+description = "Stop everything (runners stay registered, volumes stay)"
+run = "docker compose --profile ui --profile tunnel --profile tunnel-named down"
+
+[tasks.remove-runners]
+description = "Unregister this machine's runners from GitHub and stop them"
+run = "scripts/remove-runners.sh"
+
+[tasks.dev]
+description = "Dashboard dev server against a local dash.db"
+dir = "dashboard"
+run = ["npm ci", "npm run dev"]
