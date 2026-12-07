@@ -39,3 +39,7 @@ jobs:
           cat /srv/x70view-ci-cache/selftest-last-run
           getent hosts github.com
           df -h /srv/x70view-ci-cache "$GITHUB_WORKSPACE"
+      - name: Hold some memory so the dashboard records this job
+        run: |
+          # tail keeps the whole stream in memory: about 300 MB for 20 s.
+          (head -c 300M /dev/zero; sleep 20) | tail -c 400M >/dev/null
