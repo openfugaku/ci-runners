@@ -7,7 +7,7 @@
 set -uo pipefail
 
 : "${RUNNER_URL:?Set RUNNER_URL, for example https://github.com/justjake/x70view}"
-RUNNERS=${RUNNERS:-1}
+RUNNERS=${RUNNERS:-auto}
 RUNNER_ROOT=${RUNNER_ROOT:-/runners}
 RUNNER_NAME_PREFIX=${RUNNER_NAME_PREFIX:-$(hostname)}
 RUNNER_LABELS=${RUNNER_LABELS:-ci-build}
@@ -23,6 +23,32 @@ for i in $(seq 1 60); do
   sleep 2
 done
 log "docker $(docker version --format '{{.Server.Version}} {{.Server.Arch}}')"
+
+# RUNNERS=auto: as many runners as memory, CPUs and disk allow, one per RUNNER_MEM_GB of memory
+# (CI_MEMORY_LIMIT if set, otherwise the machine's memory minus 2 GB), per RUNNER_CPUS CPUs and per
+# RUNNER_DISK_GB of free disk, between 1 and RUNNERS_MAX.
+auto_runners() {
+  local mem_gb cpus disk_gb by_mem by_cpu by_disk n
+  if [ -n "${CI_MEMORY_LIMIT:-}" ] && [ "${CI_MEMORY_LIMIT}" != 0 ]; then
+    mem_gb=$(echo "$CI_MEMORY_LIMIT" | awk '{v=$1+0; u=tolower(substr($1, length($1)))
+      if (u=="g") print int(v); else if (u=="m") print int(v/1024); else print int(v/1073741824)}')
+  else
+    mem_gb=$(awk '/^MemTotal:/ {print int($2/1048576) - 2}' /proc/meminfo)
+  fi
+  cpus=$(nproc)
+  disk_gb=$(df -Pk "$RUNNER_ROOT" | awk 'NR==2 {print int($4/1048576)}')
+  by_mem=$((mem_gb / ${RUNNER_MEM_GB:-5}))
+  by_cpu=$((cpus / ${RUNNER_CPUS:-2}))
+  by_disk=$((disk_gb / ${RUNNER_DISK_GB:-25}))
+  n=$by_mem
+  [ "$by_cpu" -lt "$n" ] && n=$by_cpu
+  [ "$by_disk" -lt "$n" ] && n=$by_disk
+  [ "$n" -gt "${RUNNERS_MAX:-12}" ] && n=${RUNNERS_MAX:-12}
+  [ "$n" -lt 1 ] && n=1
+  log "RUNNERS=auto: ${mem_gb} GB memory, ${cpus} CPUs, ${disk_gb} GB free disk -> ${n} runner(s)" >&2
+  echo "$n"
+}
+[ "$RUNNERS" = auto ] && RUNNERS=$(auto_runners)
 
 # A registration token for RUNNER_URL. GITHUB_PAT needs admin on the repository (or the org's
 # self-hosted runners permission for an organization URL).
@@ -66,9 +92,12 @@ configure() {
   (cd "$dir" && ./config.sh "${args[@]}")
 }
 
+STOP_FLAG=/tmp/ci-runners-stopping
+rm -f "$STOP_FLAG"
+
 run_one() {
   local n=$1 dir="$RUNNER_ROOT/actions-runner-$1"
-  while true; do
+  while [ ! -f "$STOP_FLAG" ]; do
     prepare "$dir"
     if configure "$n" "$dir"; then
       log "runner $n (${RUNNER_NAME_PREFIX}-${n}) starting"
@@ -77,7 +106,7 @@ run_one() {
         RUNNER_NUMBER="$n" ./run.sh)
       log "runner $n exited with $?"
     fi
-    sleep 15
+    [ -f "$STOP_FLAG" ] || sleep 15
   done
 }
 
@@ -88,5 +117,15 @@ for n in $(seq 1 "$RUNNERS"); do
   sleep 2
 done
 
-trap 'log "stopping"; kill $(jobs -p) 2>/dev/null; wait; exit 0' TERM INT
+# On stop, SIGINT each listener: that is the signal it treats as "shut down and end my session",
+# so the runner reconnects at once next time instead of waiting out GitHub's session conflict.
+stop() {
+  log "stopping"
+  touch "$STOP_FLAG"
+  pkill -INT -f 'bin/Runner.Listener' 2>/dev/null
+  wait
+  log "stopped"
+  exit 0
+}
+trap stop TERM INT
 wait

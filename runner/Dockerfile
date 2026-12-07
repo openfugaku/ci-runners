@@ -40,4 +40,5 @@ ENV RUNNER_ALLOW_RUNASROOT=1 \
     ACTIONS_RUNNER_HOOK_JOB_STARTED=/opt/hooks/job-started.sh \
     ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/opt/hooks/job-completed.sh
 
-ENTRYPOINT ["/usr/bin/tini", "-g", "--", "/usr/local/bin/ci-runners"]
+# tini passes SIGTERM to the entrypoint only; it stops the runners itself (see stop() there).
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/ci-runners"]

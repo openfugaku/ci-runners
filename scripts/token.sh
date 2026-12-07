@@ -3,7 +3,7 @@
 # You need admin on the repository (or organization) to get one.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-[ -f .env ] || { echo "No .env yet: run mise run setup" >&2; exit 1; }
+[ -f .env ] || { echo "No .env yet: run ./start.sh" >&2; exit 1; }
 url=$(grep '^RUNNER_URL=' .env | cut -d= -f2-)
 path=${url#https://github.com/}
 case "$path" in

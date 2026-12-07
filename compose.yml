@@ -1,6 +1,6 @@
 # Self-hosted GitHub Actions runners for x70view (or any repo), on any machine with Docker.
 #
-#   cp .env.example .env    # or: mise run setup
+#   ./start.sh             # surveys the machine, writes .env, starts. Or: cp .env.example .env
 #   docker compose up -d    # runners only; COMPOSE_PROFILES=ui adds the dashboard, ui,tunnel adds a public URL
 #
 # Jobs never touch this machine's Docker. Every `container:` job runs inside the dind service, which
@@ -13,6 +13,11 @@ services:
     image: docker:29.10.0-dind
     privileged: true
     restart: unless-stopped
+    # Every job runs in here, so this caps what all jobs together can use. When jobs exceed it, the
+    # kernel OOM-kills inside this container only (dockerd protects itself), never the rest of the
+    # machine: no earlyoom needed. 0 = no cap. ./start.sh sets it to memory minus 2 GB.
+    mem_limit: ${CI_MEMORY_LIMIT:-0}
+    cpus: ${CI_CPUS:-0}
     environment:
       DOCKER_TLS_CERTDIR: ""
     # Plain TCP on the compose network only; nothing publishes 2375.

@@ -5,9 +5,15 @@ gh = "2"         # registration tokens (mise run token) and removing runners
 node = "22"      # dashboard development (mise run dev) only
 jq = "1"
 
+[tasks.start]
+description = "Survey this machine, recommend a runner count, set up .env and start (./start.sh)"
+run = "./start.sh"
+raw = true
+
 [tasks.setup]
-description = "Create .env for this machine (name, dashboard password, runner count hint)"
-run = "scripts/setup.sh"
+description = "Same questions as start, but only write .env"
+run = "./start.sh --no-start"
+raw = true
 
 [tasks.token]
 description = "Fetch a one-hour runner registration token into .env with your gh login"
