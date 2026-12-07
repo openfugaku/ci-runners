@@ -6,6 +6,7 @@
 #
 #   ./start.sh --yes        accept every default (the recommended runner count, no dashboard)
 #   ./start.sh --no-start   write .env only
+#   RUNNER_TOKEN=... ./start.sh   use a runner setup token a maintainer sent you
 #
 # Needs only Docker with Compose v2.24+. Works with macOS's bash 3.2.
 set -euo pipefail
@@ -165,21 +166,30 @@ ok "Jobs share at most ${ci_mem} GB (CI_MEMORY_LIMIT): a job that goes over is s
 step "Registration"
 path=${url#https://github.com/}
 case "$path" in */*) api="repos/$path/actions/runners/registration-token" ;; *) api="orgs/$path/actions/runners/registration-token" ;; esac
-if [ -n "$(env_get GITHUB_PAT)" ]; then
+repo=${url#https://github.com/}
+if [ -n "${RUNNER_TOKEN:-}" ]; then
+  # Given on the command line: RUNNER_TOKEN=... ./start.sh
+  env_set RUNNER_TOKEN "$RUNNER_TOKEN"
+  ok "Using the runner setup token you passed in (valid for one hour after it was made)."
+elif [ -n "$(env_get GITHUB_PAT)" ]; then
   ok "Using GITHUB_PAT from .env."
 elif command -v gh >/dev/null && tok=$(gh api -X POST "$api" --jq .token 2>/dev/null) && [ -n "$tok" ]; then
   env_set RUNNER_TOKEN "$tok"
-  ok "Got a registration token with your gh login ($(gh api user --jq .login 2>/dev/null || echo gh))."
+  ok "Made a runner setup token with your gh login ($(gh api user --jq .login 2>/dev/null || echo gh))."
 else
-  say "  Runners need a registration token, from someone with admin on ${url#https://github.com/}:"
-  say "  ${D}${url}/settings/actions/runners/new  (the --token value), or a PAT with repo admin.${R}"
-  say "  ${D}Already registered on this machine? Leave it empty.${R}"
+  say "  To join ${repo}, this machine needs a ${B}runner setup token${R}."
+  say "  Only a ${repo} admin can make one: ask a maintainer (for x70view, Jake) for it."
+  say "  ${D}It works for one hour, and only for adding runners. After the first start the runners stay${R}"
+  say "  ${D}registered, so you will not need another one.${R}"
+  say "  ${D}Maintainers: ${url}/settings/actions/runners/new (the --token value), or${R}"
+  say "  ${D}  gh api -X POST ${api} --jq .token${R}"
+  say "  ${D}Already set up on this machine? Press Enter to skip.${R}"
   tok=""
-  if [ "$YES" = 0 ]; then read -r -s -p "  Token: " tok || true; say ""; fi
+  if [ "$YES" = 0 ]; then read -r -s -p "  Runner setup token: " tok || true; say ""; fi
   case "$tok" in
-    '') warn "No token given: only runners registered before can start." ;;
-    ghp_*|github_pat_*) env_set GITHUB_PAT "$tok"; ok "Saved as GITHUB_PAT." ;;
-    *) env_set RUNNER_TOKEN "$tok"; ok "Saved as RUNNER_TOKEN (valid for one hour)." ;;
+    '') warn "No token: only runners already registered on this machine will start." ;;
+    ghp_*|github_pat_*) env_set GITHUB_PAT "$tok"; ok "That is a personal access token: saved as GITHUB_PAT." ;;
+    *) env_set RUNNER_TOKEN "$tok"; ok "Saved. Start within the hour." ;;
   esac
 fi
 

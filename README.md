@@ -41,9 +41,31 @@ git clone https://github.com/openfugaku/ci-runners && cd ci-runners && ./start.s
 3. **Asks a few questions.** Repository, runner count, name prefix, labels, and whether you want the
    dashboard and a public URL.
 4. **Writes `.env`.** That includes a dashboard password and the memory cap for jobs.
-5. **Gets a registration token.** It uses your `gh` login if you have admin. Otherwise it asks you to
-   paste a token or PAT.
+5. **Gets a runner setup token.** It makes one with your `gh` login if you are an admin of the
+   repository. Otherwise it asks you to paste one from a maintainer (see below).
 6. **Starts everything.**
+
+### Not an admin? Ask for a runner setup token
+
+Only repository admins can register runners. For x70view, ask Jake. A maintainer makes a token in
+either of these ways:
+
+- On the repository's Settings › Actions › Runners › New self-hosted runner page, copy the
+  `--token` value.
+- Run `gh api -X POST repos/justjake/x70view/actions/runners/registration-token --jq .token`.
+
+Then you run:
+
+```sh
+RUNNER_TOKEN=<token> ./start.sh
+```
+
+A setup token:
+
+- only adds runners. It can't read code or change settings.
+- lasts one hour, so start within the hour.
+- covers every runner on your machine.
+- is only needed the first time. After that the runners stay registered.
 
 `./start.sh --yes` takes every default. Run it again any time to change answers; it remembers them.
 

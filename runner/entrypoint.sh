@@ -83,7 +83,7 @@ configure() {
   local n=$1 dir=$2 token
   [ -f "$dir/.runner" ] && return 0
   if ! token=$(registration_token) || [ -z "$token" ] || [ "$token" = null ]; then
-    log "runner $n: no registration token. Set GITHUB_PAT, or run 'mise run token' (RUNNER_TOKEN lasts one hour)."
+    log "runner $n: no runner setup token, or it expired (they last one hour). Ask a maintainer for a new one and run: RUNNER_TOKEN=... ./start.sh"
     return 1
   fi
   local args=(--unattended --url "$RUNNER_URL" --token "$token" --name "${RUNNER_NAME_PREFIX}-${n}"
