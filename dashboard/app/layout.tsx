@@ -5,7 +5,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Runner Monitor",
-  description: "Self-hosted GitHub Actions runners on gh-runner",
+  description: "Self-hosted GitHub Actions runners",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

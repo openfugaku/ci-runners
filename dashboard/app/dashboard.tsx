@@ -518,7 +518,7 @@ export default function Dashboard() {
             <path d="M8 15l3-3-3-3M13 15h3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
           <span className="text-fg-3">/</span>
-          <span className="text-sm font-medium">gh-runner</span>
+          <span className="text-sm font-medium">ci-runners</span>
           <span className="hidden rounded-full border border-border px-2 py-0.5 text-xs text-fg-2 sm:inline">
             x70view CI
           </span>
